@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SnapRename — Bulk Image Renamer</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- JSZip for client-side ZIP creation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <!-- Inter Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- Top Navigation Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-slate-900 leading-tight">SnapRename</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">Client-side Bulk Image Renamer &amp; Organizer</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-3">
+                <button id="btnLoadSamples" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"></path>
+                    </svg>
+                    <span>Load Samples</span>
+                </button>
+                <button id="btnDownloadZip" type="button" disabled class="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed rounded-lg shadow-sm transition-colors">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                    </svg>
+                    <span id="btnDownloadZipText">Download ZIP</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Two-Column Workspace -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- LEFT SIDEBAR: Renaming Rules & Filters -->
+            <aside class="lg:col-span-4 space-y-5">
+                
+                <!-- Pattern Order Card -->
+                <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                            <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                            </svg>
+                            Pattern Order
+                        </h2>
+                        <button id="btnResetRules" type="button" class="text-xs font-medium text-slate-500 hover:text-indigo-600 transition-colors">Reset Defaults</button>
+                    </div>
+                    <p class="text-xs text-slate-500 mb-3">Use arrows to reorder active naming blocks.</p>
+                    
+                    <!-- Dynamic Token Order List -->
+                    <div id="tokenOrderList" class="space-y-2"></div>
+
+                    <!-- Live Pattern Pill Preview -->
+                    <div class="mt-4 pt-3 border-t border-slate-100">
+                        <span class="text-[11px] font-medium uppercase tracking-wider text-slate-400 block mb-1.5">Pattern Preview</span>
+                        <div id="patternPreview" class="text-xs font-mono bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-indigo-700 break-all">
+                            Vacation_2026-12-09_001.jpg
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Naming Components Card -->
+                <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-5">
+                    <h2 class="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                        <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path>
+                        </svg>
+                        Renaming Filters
+                    </h2>
+
+                    <!-- 1. Custom Name / Prefix -->
+                    <div class="space-y-2 pb-4 border-b border-slate-100">
+                        <label class="flex items-center justify-between cursor-pointer">
+                            <span class="text-sm font-medium text-slate-800">Custom Name / Prefix</span>
+                            <input id="togglePrefix" type="checkbox" checked class="w-4 h-4 rounded text-indigo-600 border-slate-300 focus:ring-indigo-500">
+                        </label>
+                        <div id="prefixControls">
+                            <input id="inputPrefix" type="text" value="Photo" placeholder="e.g., Vacation, Product" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all">
+                        </div>
+                    </div>
+
+                    <!-- 2. Date Stamp -->
+                    <div class="space-y-2.5 pb-4 border-b border-slate-100">
+                        <label class="flex items-center justify-between cursor-pointer">
+                            <span class="text-sm font-medium text-slate-800">Date Stamp</span>
+                            <input id="toggleDate" type="checkbox" checked class="w-4 h-4 rounded text-indigo-600 border-slate-300 focus:ring-indigo-500">
+                        </label>
+                        <div id="dateControls" class="space-y-2.5">
+                            <div>
+                                <label class="block text-xs text-slate-500 mb-1">Date Source</label>
+                                <select id="selectDateSource" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                                    <option value="file">File Last Modified Date</option>
+                                    <option value="today">Today's Date</option>
+                                    <option value="custom">Custom Date</option>
+                                </select>
+                            </div>
+                            <div id="customDateWrapper" class="hidden">
+                                <label class="block text-xs text-slate-500 mb-1">Select Custom Date</label>
+                                <input id="inputCustomDate" type="date" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-500 mb-1">Date Format</label>
+                                <select id="selectDateFormat" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                                    <option value="YYYY-MM-DD">YYYY-MM-DD (2026-12-09)</option>
+                                    <option value="DD-MM-YYYY">DD-MM-YYYY (09-12-2026)</option>
+                                    <option value="MM-DD-YYYY">MM-DD-YYYY (12-09-2026)</option>
+                                    <option value="YYYYMMDD">YYYYMMDD (20261209)</option>
+                                    <option value="YYYY-MM-DD_HH-mm">YYYY-MM-DD_HH-mm (2026-12-09_17-45)</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 3. Include Original Name (+ Find & Replace) -->
+                    <div class="space-y-2.5 pb-4 border-b border-slate-100">
+                        <label class="flex items-center justify-between cursor-pointer">
+                            <span class="text-sm font-medium text-slate-800">Include Original Name</span>
+                            <input id="toggleOriginal" type="checkbox" class="w-4 h-4 rounded text-indigo-600 border-slate-300 focus:ring-indigo-500">
+                        </label>
+                        <div id="originalControls" class="hidden space-y-2 pt-1">
+                            <p class="text-xs text-slate-500">Optional Find &amp; Replace on original filename:</p>
+                            <div class="grid grid-cols-2 gap-2">
+                                <input id="inputFind" type="text" placeholder="Find text..." class="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                                <input id="inputReplace" type="text" placeholder="Replace with..." class="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 4. Sequence Counter -->
+                    <div class="space-y-2.5 pb-4 border-b border-slate-100">
+                        <label class="flex items-center justify-between cursor-pointer">
+                            <span class="text-sm font-medium text-slate-800">Sequence Counter</span>
+                            <input id="toggleCounter" type="checkbox" checked class="w-4 h-4 rounded text-indigo-600 border-slate-300 focus:ring-indigo-500">
+                        </label>
+                        <div id="counterControls" class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs text-slate-500 mb-1">Start At</label>
+                                <input id="inputCounterStart" type="number" value="1" min="0" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-500 mb-1">Digits (Padding)</label>
+                                <select id="selectCounterPadding" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                                    <option value="1">1 (1, 2, 3)</option>
+                                    <option value="2">2 (01, 02, 03)</option>
+                                    <option value="3" selected>3 (001, 002, 003)</option>
+                                    <option value="4">4 (0001, 0002)</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 5. Custom Suffix -->
+                    <div class="space-y-2 pb-4 border-b border-slate-100">
+                        <label class="flex items-center justify-between cursor-pointer">
+                            <span class="text-sm font-medium text-slate-800">Custom Suffix</span>
+                            <input id="toggleSuffix" type="checkbox" class="w-4 h-4 rounded text-indigo-600 border-slate-300 focus:ring-indigo-500">
+                        </label>
+                        <div id="suffixControls" class="hidden">
+                            <input id="inputSuffix" type="text" placeholder="e.g., final, web, edited" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                        </div>
+                    </div>
+
+                    <!-- Formatting: Separator & Case -->
+                    <div class="grid grid-cols-2 gap-3 pt-1">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Separator</label>
+                            <select id="selectSeparator" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                                <option value="_" selected>Underscore (_)</option>
+                                <option value="-">Hyphen (-)</option>
+                                <option value=" ">Space ( )</option>
+                                <option value="">None</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Case Format</label>
+                            <select id="selectCase" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                                <option value="keep" selected>Keep Original</option>
+                                <option value="lower">lowercase</option>
+                                <option value="upper">UPPERCASE</option>
+                            </select>
+                        </div>
+                    </div>
+                </section>
+            </aside>
+
+            <!-- RIGHT AREA: Upload Zone, Sorting & Live Preview -->
+            <section class="lg:col-span-8 space-y-5">
+
+                <!-- Drag-and-Drop Upload Zone -->
+                <div id="dropZone" class="relative bg-white border-2 border-dashed border-slate-300 hover:border-indigo-400 rounded-2xl p-6 sm:p-8 text-center transition-all cursor-pointer group">
+                    <input id="fileInput" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,image/bmp" class="hidden">
+                    <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-3 group-hover:scale-105 transition-transform">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+                        </svg>
+                    </div>
+                    <p class="text-sm sm:text-base font-semibold text-slate-800">
+                        Drop your images here, or <span class="text-indigo-600 underline decoration-indigo-300 underline-offset-2">browse files</span>
+                    </p>
+                    <p class="text-xs text-slate-500 mt-1">
+                        Supports JPEG, PNG, WebP, GIF, SVG, BMP — Processed 100% locally in your browser
+                    </p>
+                </div>
+
+                <!-- Toolbar: Stats, Sorting, Add More, Clear All -->
+                <div id="previewToolbar" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 flex-wrap">
+                        <span id="fileCountBadge" class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700">
+                            0 images
+                        </span>
+                        <span id="duplicateWarningBadge" class="hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                            </svg>
+                            <span id="duplicateCountText">Duplicates detected</span>
+                        </span>
+                    </div>
+
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <div class="flex items-center gap-1.5">
+                            <label for="selectSort" class="text-xs font-medium text-slate-500">Sort:</label>
+                            <select id="selectSort" class="px-2.5 py-1.5 text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="name-asc">Name (A → Z)</option>
+                                <option value="name-desc">Name (Z → A)</option>
+                                <option value="date-asc">Date (Oldest first)</option>
+                                <option value="date-desc">Date (Newest first)</option>
+                                <option value="size-asc">Size (Smallest first)</option>
+                                <option value="size-desc">Size (Largest first)</option>
+                            </select>
+                        </div>
+                        <button id="btnClearAll" type="button" class="px-3 py-1.5 text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg transition-colors">
+                            Clear All
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Live Preview List Container -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <!-- Empty State -->
+                    <div id="emptyState" class="p-10 text-center">
+                        <div class="w-14 h-14 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                            <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                            </svg>
+                        </div>
+                        <h3 class="text-sm font-semibold text-slate-800">No images added yet</h3>
+                        <p class="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+                            Upload images using the dropzone above, or click <strong>Load Samples</strong> in the header to try out the live renaming preview immediately.
+                        </p>
+                    </div>
+
+                    <!-- File List -->
+                    <div id="fileListContainer" class="hidden divide-y divide-slate-100"></div>
+                </div>
+
+            </section>
+        </div>
+    </main>
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        /**
+         * SnapRename — Client-Side Bulk Image Renamer
+         * All processing happens locally in the browser.
+         */
+
+        // ==========================================
+        // 1. Application State
+        // ==========================================
+        const DEFAULT_TOKENS = [
+            { id: 'prefix', label: 'Custom Name' },
+            { id: 'date', label: 'Date Stamp' },
+            { id: 'original', label: 'Original Name' },
+            { id: 'counter', label: 'Counter' },
+            { id: 'suffix', label: 'Suffix' }
+        ];
+
+        let state = {
+            files: [], // Array of { id, file, baseName, ext, size, lastModified, width, height, thumbUrl, newName, isDuplicate }
+            tokenOrder: DEFAULT_TOKENS.map(t => ({ ...t })),
+            settings: {
+                prefixEnabled: true,
+                prefixValue: 'Photo',
+                dateEnabled: true,
+                dateSource: 'file', // 'file' | 'today' | 'custom'
+                customDate: new Date().toISOString().split('T')[0],
+                dateFormat: 'YYYY-MM-DD',
+                originalEnabled: false,
+                findText: '',
+                replaceText: '',
+                counterEnabled: true,
+                counterStart: 1,
+                counterPadding: 3,
+                suffixEnabled: false,
+                suffixValue: '',
+                separator: '_',
+                caseFormat: 'keep', // 'keep' | 'lower' | 'upper'
+                sortBy: 'name-asc'
+            }
+        };
+
+        // ==========================================
+        // 2. DOM References
+        // ==========================================
+        const els = {
+            dropZone: document.getElementById('dropZone'),
+            fileInput: document.getElementById('fileInput'),
+            btnLoadSamples: document.getElementById('btnLoadSamples'),
+            btnDownloadZip: document.getElementById('btnDownloadZip'),
+            btnDownloadZipText: document.getElementById('btnDownloadZipText'),
+            btnResetRules: document.getElementById('btnResetRules'),
+            btnClearAll: document.getElementById('btnClearAll'),
+            tokenOrderList: document.getElementById('tokenOrderList'),
+            patternPreview: document.getElementById('patternPreview'),
+
+            // Filter controls
+            togglePrefix: document.getElementById('togglePrefix'),
+            prefixControls: document.getElementById('prefixControls'),
+            inputPrefix: document.getElementById('inputPrefix'),
+
+            toggleDate: document.getElementById('toggleDate'),
+            dateControls: document.getElementById('dateControls'),
+            selectDateSource: document.getElementById('selectDateSource'),
+            customDateWrapper: document.getElementById('customDateWrapper'),
+            inputCustomDate: document.getElementById('inputCustomDate'),
+            selectDateFormat: document.getElementById('selectDateFormat'),
+
+            toggleOriginal: document.getElementById('toggleOriginal'),
+            originalControls: document.getElementById('originalControls'),
+            inputFind: document.getElementById('inputFind'),
+            inputReplace: document.getElementById('inputReplace'),
+
+            toggleCounter: document.getElementById('toggleCounter'),
+            counterControls: document.getElementById('counterControls'),
+            inputCounterStart: document.getElementById('inputCounterStart'),
+            selectCounterPadding: document.getElementById('selectCounterPadding'),
+
+            toggleSuffix: document.getElementById('toggleSuffix'),
+            suffixControls: document.getElementById('suffixControls'),
+            inputSuffix: document.getElementById('inputSuffix'),
+
+            selectSeparator: document.getElementById('selectSeparator'),
+            selectCase: document.getElementById('selectCase'),
+            selectSort: document.getElementById('selectSort'),
+
+            // Preview area
+            previewToolbar: document.getElementById('previewToolbar'),
+            fileCountBadge: document.getElementById('fileCountBadge'),
+            duplicateWarningBadge: document.getElementById('duplicateWarningBadge'),
+            duplicateCountText: document.getElementById('duplicateCountText'),
+            emptyState: document.getElementById('emptyState'),
+            fileListContainer: document.getElementById('fileListContainer'),
+            toastContainer: document.getElementById('toastContainer')
+        };
+
+        // ==========================================
+        // 3. Utility Functions
+        // ==========================================
+
+        /**
+         * Displays a non-blocking toast notification.
+         */
+        function showToast(message, type = 'info') {
+            const toast = document.createElement('div');
+            const colors = {
+                info: 'bg-slate-900 text-white',
+                success: 'bg-emerald-600 text-white',
+                warning: 'bg-amber-600 text-white',
+                error: 'bg-rose-600 text-white'
+            };
+            toast.className = `${colors[type] || colors.info} px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2 pointer-events-auto transition-all duration-300 translate-y-2 opacity-0`;
+            toast.textContent = message;
+            els.toastContainer.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        /**
+         * Formats bytes into human-readable file size.
+         */
+        function formatFileSize(bytes) {
+            if (bytes === 0) return '0 B';
+            const k = 1024;
+            const sizes = ['B', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+        }
+
+        /**
+         * Formats a timestamp according to the selected date format.
+         */
+        function formatDate(timestamp, format) {
+            const d = new Date(timestamp);
+            if (isNaN(d.getTime())) return '';
+
+            const yyyy = d.getFullYear();
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const dd = String(d.getDate()).padStart(2, '0');
+            const hh = String(d.getHours()).padStart(2, '0');
+            const min = String(d.getMinutes()).padStart(2, '0');
+
+            switch (format) {
+                case 'DD-MM-YYYY': return `${dd}-${mm}-${yyyy}`;
+                case 'MM-DD-YYYY': return `${mm}-${dd}-${yyyy}`;
+                case 'YYYYMMDD': return `${yyyy}${mm}${dd}`;
+                case 'YYYY-MM-DD_HH-mm': return `${yyyy}-${mm}-${dd}_${hh}-${min}`;
+                case 'YYYY-MM-DD':
+                default: return `${yyyy}-${mm}-${dd}`;
+            }
+        }
+
+        /**
+         * Splits a filename into base name and extension (preserving the dot).
+         */
+        function splitFilename(filename) {
+            const lastDot = filename.lastIndexOf('.');
+            if (lastDot <= 0) return { baseName: filename, ext: '' };
+            return {
+                baseName: filename.substring(0, lastDot),
+                ext: filename.substring(lastDot)
+            };
+        }
+
+        /**
+         * Removes characters illegal in file systems.
+         */
+        function sanitizeFilename(name) {
+            return name.replace(/[<>:"/\\|?*\x00-\x1F]/g, '').trim();
+        }
+
+        /**
+         * Escapes HTML to prevent XSS when rendering filenames.
+         */
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        /**
+         * Checks if a token is currently enabled in settings.
+         */
+        function isTokenEnabled(tokenId) {
+            const s = state.settings;
+            switch (tokenId) {
+                case 'prefix': return s.prefixEnabled && s.prefixValue.trim() !== '';
+                case 'date': return s.dateEnabled;
+                case 'original': return s.originalEnabled;
+                case 'counter': return s.counterEnabled;
+                case 'suffix': return s.suffixEnabled && s.suffixValue.trim() !== '';
+                default: return false;
+            }
+        }
+
+        // ==========================================
+        // 4. Core Renaming & Sorting Engine
+        // ==========================================
+
+        /**
+         * Sorts state.files according to settings.sortBy.
+         */
+        function sortFiles() {
+            const sort = state.settings.sortBy;
+            state.files.sort((a, b) => {
+                switch (sort) {
+                    case 'name-asc': return a.file.name.localeCompare(b.file.name, undefined, { numeric: true });
+                    case 'name-desc': return b.file.name.localeCompare(a.file.name, undefined, { numeric: true });
+                    case 'date-asc': return a.lastModified - b.lastModified;
+                    case 'date-desc': return b.lastModified - a.lastModified;
+                    case 'size-asc': return a.size - b.size;
+                    case 'size-desc': return b.size - a.size;
+                    default: return 0;
+                }
+            });
+        }
+
+        /**
+         * Computes the new filename for a single file item at a given index.
+         */
+        function buildFilename(item, index) {
+            const s = state.settings;
+            const parts = [];
+
+            for (const token of state.tokenOrder) {
+                if (token.id === 'prefix' && s.prefixEnabled) {
+                    const val = sanitizeFilename(s.prefixValue);
+                    if (val) parts.push(val);
+                } else if (token.id === 'date' && s.dateEnabled) {
+                    let ts = item.lastModified;
+                    if (s.dateSource === 'today') {
+                        ts = Date.now();
+                    } else if (s.dateSource === 'custom' && s.customDate) {
+                        // Parse YYYY-MM-DD as local date to avoid timezone shift
+                        const [y, m, d] = s.customDate.split('-').map(Number);
+                        ts = new Date(y, m - 1, d, 12, 0, 0).getTime();
+                    }
+                    const formatted = formatDate(ts, s.dateFormat);
+                    if (formatted) parts.push(formatted);
+                } else if (token.id === 'original' && s.originalEnabled) {
+                    let orig = item.baseName;
+                    if (s.findText !== '') {
+                        orig = orig.split(s.findText).join(s.replaceText);
+                    }
+                    orig = sanitizeFilename(orig);
+                    if (orig) parts.push(orig);
+                } else if (token.id === 'counter' && s.counterEnabled) {
+                    const num = (parseInt(s.counterStart, 10) || 0) + index;
+                    const padded = String(num).padStart(parseInt(s.counterPadding, 10) || 1, '0');
+                    parts.push(padded);
+                } else if (token.id === 'suffix' && s.suffixEnabled) {
+                    const val = sanitizeFilename(s.suffixValue);
+                    if (val) parts.push(val);
+                }
+            }
+
+            // Fallback to original baseName if all filters are disabled/empty
+            let combined = parts.length > 0 ? parts.join(s.separator) : item.baseName;
+            combined = sanitizeFilename(combined) || 'image';
+
+            // Apply case formatting to the base name
+            let ext = item.ext;
+            if (s.caseFormat === 'lower') {
+                combined = combined.toLowerCase();
+                ext = ext.toLowerCase();
+            } else if (s.caseFormat === 'upper') {
+                combined = combined.toUpperCase();
+                ext = ext.toUpperCase();
+            }
+
+            return combined + ext;
+        }
+
+        /**
+         * Recalculates all filenames, detects duplicates, and updates the UI.
+         */
+        function updatePreview() {
+            sortFiles();
+
+            // Generate new names
+            const nameCounts = {};
+            state.files.forEach((item, idx) => {
+                item.newName = buildFilename(item, idx);
+                const lowerKey = item.newName.toLowerCase();
+                nameCounts[lowerKey] = (nameCounts[lowerKey] || 0) + 1;
+            });
+
+            // Flag duplicates
+            let duplicateCount = 0;
+            state.files.forEach(item => {
+                item.isDuplicate = nameCounts[item.newName.toLowerCase()] > 1;
+                if (item.isDuplicate) duplicateCount++;
+            });
+
+            // Update pattern preview pill
+            const sampleItem = state.files[0] || {
+                baseName: 'IMG_4821',
+                ext: '.jpg',
+                lastModified: Date.now()
+            };
+            els.patternPreview.textContent = buildFilename(sampleItem, 0);
+
+            renderTokenOrder();
+            renderFileList(duplicateCount);
+        }
+
+        // ==========================================
+        // 5. UI Rendering
+        // ==========================================
+
+        /**
+         * Renders the reorderable token list in the sidebar.
+         */
+        function renderTokenOrder() {
+            els.tokenOrderList.innerHTML = '';
+
+            state.tokenOrder.forEach((token, idx) => {
+                const active = isTokenEnabled(token.id);
+                const row = document.createElement('div');
+                row.className = `flex items-center justify-between px-3 py-2 rounded-xl border text-xs font-medium transition-colors ${
+                    active
+                        ? 'bg-indigo-50/70 border-indigo-200 text-indigo-900'
+                        : 'bg-slate-50 border-slate-200 text-slate-400'
+                }`;
+
+                row.innerHTML = `
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full ${active ? 'bg-indigo-500' : 'bg-slate-300'}"></span>
+                        <span>${escapeHtml(token.label)}</span>
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <button type="button" data-action="up" data-index="${idx}" ${idx === 0 ? 'disabled' : ''} class="p-1 rounded hover:bg-white/80 disabled:opacity-30 disabled:cursor-not-allowed transition-colors" title="Move up">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7"></path></svg>
+                        </button>
+                        <button type="button" data-action="down" data-index="${idx}" ${idx === state.tokenOrder.length - 1 ? 'disabled' : ''} class="p-1 rounded hover:bg-white/80 disabled:opacity-30 disabled:cursor-not-allowed transition-colors" title="Move down">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                        </button>
+                    </div>
+                `;
+                els.tokenOrderList.appendChild(row);
+            });
+        }
+
+        /**
+         * Renders the live preview list of uploaded images.
+         */
+        function renderFileList(duplicateCount) {
+            const count = state.files.length;
+
+            // Toggle empty state & toolbar
+            if (count === 0) {
+                els.emptyState.classList.remove('hidden');
+                els.fileListContainer.classList.add('hidden');
+                els.previewToolbar.classList.add('hidden');
+                els.btnDownloadZip.disabled = true;
+                els.btnDownloadZipText.textContent = 'Download ZIP';
+                return;
+            }
+
+            els.emptyState.classList.add('hidden');
+            els.fileListContainer.classList.remove('hidden');
+            els.previewToolbar.classList.remove('hidden');
+            els.btnDownloadZip.disabled = false;
+            els.btnDownloadZipText.textContent = `Download ZIP (${count})`;
+            els.fileCountBadge.textContent = `${count} ${count === 1 ? 'image' : 'images'}`;
+
+            if (duplicateCount > 0) {
+                els.duplicateWarningBadge.classList.remove('hidden');
+                els.duplicateCountText.textContent = `${duplicateCount} duplicate names`;
+            } else {
+                els.duplicateWarningBadge.classList.add('hidden');
+            }
+
+            els.fileListContainer.innerHTML = '';
+
+            state.files.forEach((item) => {
+                const dateStr = formatDate(item.lastModified, 'YYYY-MM-DD');
+                const dims = item.width && item.height ? `${item.width}×${item.height}` : '...';
+
+                const row = document.createElement('div');
+                row.className = `p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 hover:bg-slate-50/80 transition-colors ${
+                    item.isDuplicate ? 'bg-amber-50/40' : ''
+                }`;
+
+                row.innerHTML = `
+                    <!-- Thumbnail & Original Info -->
+                    <div class="flex items-center gap-3 min-w-0 flex-1">
+                        <img src="${item.thumbUrl}" alt="${escapeHtml(item.file.name)}" class="w-12 h-12 rounded-xl object-cover border border-slate-200 bg-slate-100 shrink-0">
+                        <div class="min-w-0 flex-1">
+                            <p class="text-xs sm:text-sm font-medium text-slate-700 truncate" title="${escapeHtml(item.file.name)}">
+                                ${escapeHtml(item.file.name)}
+                            </p>
+                            <div class="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5 flex-wrap">
+                                <span>${formatFileSize(item.size)}</span>
+                                <span>•</span>
+                                <span>${dims}</span>
+                                <span>•</span>
+                                <span>${dateStr}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Arrow -->
+                    <div class="hidden sm:flex items-center justify-center text-slate-300 shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path>
+                        </svg>
+                    </div>
+
+                    <!-- New Filename & Actions -->
+                    <div class="flex items-center justify-between sm:justify-end gap-3 flex-1 min-w-0 pl-15 sm:pl-0">
+                        <div class="min-w-0 flex-1 sm:text-right">
+                            <div class="inline-flex items-center gap-1.5 max-w-full">
+                                ${item.isDuplicate ? `
+                                    <span class="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-800" title="Duplicate filename detected">
+                                        DUP
+                                    </span>
+                                ` : ''}
+                                <p class="text-xs sm:text-sm font-semibold font-mono truncate ${item.isDuplicate ? 'text-amber-700' : 'text-indigo-700'}" title="${escapeHtml(item.newName)}">
+                                    ${escapeHtml(item.newName)}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button" data-action="download" data-id="${item.id}" class="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors" title="Download this image">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                                </svg>
+                            </button>
+                            <button type="button" data-action="remove" data-id="${item.id}" class="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors" title="Remove image">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                `;
+
+                els.fileListContainer.appendChild(row);
+            });
+        }
+
+        // ==========================================
+        // 6. File Handling & Sample Generator
+        // ==========================================
+
+        /**
+         * Processes incoming File objects and adds them to state.
+         */
+        function handleFiles(fileList) {
+            const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml', 'image/bmp'];
+            let addedCount = 0;
+
+            Array.from(fileList).forEach(file => {
+                if (!validTypes.includes(file.type) && !file.name.match(/\.(jpe?g|png|webp|gif|svg|bmp)$/i)) {
+                    return;
+                }
+
+                const { baseName, ext } = splitFilename(file.name);
+                const thumbUrl = URL.createObjectURL(file);
+                const item = {
+                    id: 'img_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
+                    file,
+                    baseName,
+                    ext: ext || '.png',
+                    size: file.size,
+                    lastModified: file.lastModified || Date.now(),
+                    width: null,
+                    height: null,
+                    thumbUrl,
+                    newName: file.name,
+                    isDuplicate: false
+                };
+
+                // Load dimensions asynchronously
+                const img = new Image();
+                img.onload = () => {
+                    item.width = img.naturalWidth;
+                    item.height = img.naturalHeight;
+                    updatePreview();
+                };
+                img.src = thumbUrl;
+
+                state.files.push(item);
+                addedCount++;
+            });
+
+            if (addedCount > 0) {
+                updatePreview();
+                showToast(`Added ${addedCount} ${addedCount === 1 ? 'image' : 'images'}`, 'success');
+            } else {
+                showToast('Please select valid image files (JPG, PNG, WebP, GIF, SVG, BMP).', 'warning');
+            }
+        }
+
+        /**
+         * Generates 4 lightweight canvas sample images with different dates for instant testing.
+         */
+        async function loadSampleImages() {
+            const samples = [
+                { name: 'IMG_20250814_sunset.jpg', colors: ['#f97316', '#db2777'], label: 'Sunset Beach', daysAgo: 45 },
+                { name: 'DSC_0094_mountains.png', colors: ['#0ea5e9', '#312e81'], label: 'Alpine Peak', daysAgo: 20 },
+                { name: 'PXL_forest_trail.webp', colors: ['#10b981', '#064e3b'], label: 'Forest Trail', daysAgo: 7 },
+                { name: 'city_lights_night.jpg', colors: ['#6366f1', '#1e1b4b'], label: 'City Lights', daysAgo: 1 }
+            ];
+
+            const generatedFiles = [];
+
+            for (const sample of samples) {
+                const canvas = document.createElement('canvas');
+                canvas.width = 640;
+                canvas.height = 420;
+                const ctx = canvas.getContext('2d');
+
+                // Gradient background
+                const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+                grad.addColorStop(0, sample.colors[0]);
+                grad.addColorStop(1, sample.colors[1]);
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                // Subtle decorative circles
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+                ctx.beginPath();
+                ctx.arc(520, 100, 90, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(110, 340, 120, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Label text
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 36px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(sample.label, canvas.width / 2, canvas.height / 2);
+                ctx.font = '18px Inter, sans-serif';
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+                ctx.fillText('Sample Image • 640×420', canvas.width / 2, canvas.height / 2 + 38);
+
+                const mimeType = sample.name.endsWith('.png') ? 'image/png' : 'image/jpeg';
+                const blob = await new Promise(resolve => canvas.toBlob(resolve, mimeType, 0.88));
+                const pastDate = Date.now() - sample.daysAgo * 24 * 60 * 60 * 1000;
+                const file = new File([blob], sample.name, { type: mimeType, lastModified: pastDate });
+                generatedFiles.push(file);
+            }
+
+            handleFiles(generatedFiles);
+        }
+
+        // ==========================================
+        // 7. Export & Download
+        // ==========================================
+
+        /**
+         * Downloads a single renamed image directly.
+         */
+        function downloadSingleImage(id) {
+            const item = state.files.find(f => f.id === id);
+            if (!item) return;
+
+            const a = document.createElement('a');
+            a.href = item.thumbUrl;
+            a.download = item.newName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            showToast(`Downloaded ${item.newName}`, 'success');
+        }
+
+        /**
+         * Bundles all renamed images into a single ZIP file using JSZip.
+         */
+        async function downloadAllAsZip() {
+            if (state.files.length === 0) return;
+
+            if (typeof JSZip === 'undefined') {
+                showToast('JSZip library failed to load. Please check your internet connection.', 'error');
+                return;
+            }
+
+            try {
+                els.btnDownloadZip.disabled = true;
+                els.btnDownloadZipText.textContent = 'Zipping...';
+
+                const zip = new JSZip();
+                const usedNames = new Set();
+
+                state.files.forEach(item => {
+                    let finalName = item.newName;
+                    // Prevent silent overwrite inside ZIP if duplicates exist
+                    if (usedNames.has(finalName.toLowerCase())) {
+                        const { baseName, ext } = splitFilename(finalName);
+                        let suffixNum = 1;
+                        while (usedNames.has(`${baseName}(${suffixNum})${ext}`.toLowerCase())) {
+                            suffixNum++;
+                        }
+                        finalName = `${baseName}(${suffixNum})${ext}`;
+                    }
+                    usedNames.add(finalName.toLowerCase());
+                    zip.file(finalName, item.file);
+                });
+
+                const content = await zip.generateAsync({ type: 'blob' });
+                const zipUrl = URL.createObjectURL(content);
+                const dateStamp = formatDate(Date.now(), 'YYYY-MM-DD');
+
+                const a = document.createElement('a');
+                a.href = zipUrl;
+                a.download = `renamed-images_${dateStamp}.zip`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+
+                setTimeout(() => URL.revokeObjectURL(zipUrl), 5000);
+                showToast(`Exported ${state.files.length} images to ZIP!`, 'success');
+            } catch (err) {
+                console.error('ZIP export error:', err);
+                showToast('Failed to create ZIP archive.', 'error');
+            } finally {
+                els.btnDownloadZip.disabled = state.files.length === 0;
+                els.btnDownloadZipText.textContent = `Download ZIP (${state.files.length})`;
+            }
+        }
+
+        // ==========================================
+        // 8. Event Listeners & Initialization
+        // ==========================================
+
+        function syncControlsFromState() {
+            const s = state.settings;
+            els.togglePrefix.checked = s.prefixEnabled;
+            els.prefixControls.classList.toggle('hidden', !s.prefixEnabled);
+            els.inputPrefix.value = s.prefixValue;
+
+            els.toggleDate.checked = s.dateEnabled;
+            els.dateControls.classList.toggle('hidden', !s.dateEnabled);
+            els.selectDateSource.value = s.dateSource;
+            els.customDateWrapper.classList.toggle('hidden', s.dateSource !== 'custom');
+            els.inputCustomDate.value = s.customDate;
+            els.selectDateFormat.value = s.dateFormat;
+
+            els.toggleOriginal.checked = s.originalEnabled;
+            els.originalControls.classList.toggle('hidden', !s.originalEnabled);
+            els.inputFind.value = s.findText;
+            els.inputReplace.value = s.replaceText;
+
+            els.toggleCounter.checked = s.counterEnabled;
+            els.counterControls.classList.toggle('hidden', !s.counterEnabled);
+            els.inputCounterStart.value = s.counterStart;
+            els.selectCounterPadding.value = s.counterPadding;
+
+            els.toggleSuffix.checked = s.suffixEnabled;
+            els.suffixControls.classList.toggle('hidden', !s.suffixEnabled);
+            els.inputSuffix.value = s.suffixValue;
+
+            els.selectSeparator.value = s.separator;
+            els.selectCase.value = s.caseFormat;
+            els.selectSort.value = s.sortBy;
+        }
+
+        function bindEvents() {
+            // Drag & Drop
+            els.dropZone.addEventListener('click', () => els.fileInput.click());
+            els.fileInput.addEventListener('change', (e) => {
+                if (e.target.files.length > 0) {
+                    handleFiles(e.target.files);
+                    e.target.value = ''; // Allow re-selecting same files
+                }
+            });
+
+            ['dragenter', 'dragover'].forEach(evt => {
+                els.dropZone.addEventListener(evt, (e) => {
+                    e.preventDefault();
+                    els.dropZone.classList.add('border-indigo-500', 'bg-indigo-50/40');
+                });
+            });
+
+            ['dragleave', 'drop'].forEach(evt => {
+                els.dropZone.addEventListener(evt, (e) => {
+                    e.preventDefault();
+                    els.dropZone.classList.remove('border-indigo-500', 'bg-indigo-50/40');
+                });
+            });
+
+            els.dropZone.addEventListener('drop', (e) => {
+                if (e.dataTransfer.files.length > 0) {
+                    handleFiles(e.dataTransfer.files);
+                }
+            });
+
+            // Header & Toolbar buttons
+            els.btnLoadSamples.addEventListener('click', loadSampleImages);
+            els.btnDownloadZip.addEventListener('click', downloadAllAsZip);
+
+            els.btnClearAll.addEventListener('click', () => {
+                state.files.forEach(f => URL.revokeObjectURL(f.thumbUrl));
+                state.files = [];
+                updatePreview();
+                showToast('Cleared all images', 'info');
+            });
+
+            els.btnResetRules.addEventListener('click', () => {
+                state.tokenOrder = DEFAULT_TOKENS.map(t => ({ ...t }));
+                state.settings = {
+                    prefixEnabled: true,
+                    prefixValue: 'Photo',
+                    dateEnabled: true,
+                    dateSource: 'file',
+                    customDate: new Date().toISOString().split('T')[0],
+                    dateFormat: 'YYYY-MM-DD',
+                    originalEnabled: false,
+                    findText: '',
+                    replaceText: '',
+                    counterEnabled: true,
+                    counterStart: 1,
+                    counterPadding: 3,
+                    suffixEnabled: false,
+                    suffixValue: '',
+                    separator: '_',
+                    caseFormat: 'keep',
+                    sortBy: 'name-asc'
+                };
+                syncControlsFromState();
+                updatePreview();
+                showToast('Reset naming rules to defaults', 'info');
+            });
+
+            // Token Reordering (Event Delegation)
+            els.tokenOrderList.addEventListener('click', (e) => {
+                const btn = e.target.closest('button[data-action]');
+                if (!btn) return;
+                const idx = parseInt(btn.dataset.index, 10);
+                const action = btn.dataset.action;
+
+                if (action === 'up' && idx > 0) {
+                    [state.tokenOrder[idx - 1], state.tokenOrder[idx]] = [state.tokenOrder[idx], state.tokenOrder[idx - 1]];
+                    updatePreview();
+                } else if (action === 'down' && idx < state.tokenOrder.length - 1) {
+                    [state.tokenOrder[idx], state.tokenOrder[idx + 1]] = [state.tokenOrder[idx + 1], state.tokenOrder[idx]];
+                    updatePreview();
+                }
+            });
+
+            // File List Actions (Download / Remove)
+            els.fileListContainer.addEventListener('click', (e) => {
+                const btn = e.target.closest('button[data-action]');
+                if (!btn) return;
+                const id = btn.dataset.id;
+                const action = btn.dataset.action;
+
+                if (action === 'download') {
+                    downloadSingleImage(id);
+                } else if (action === 'remove') {
+                    const idx = state.files.findIndex(f => f.id === id);
+                    if (idx !== -1) {
+                        URL.revokeObjectURL(state.files[idx].thumbUrl);
+                        state.files.splice(idx, 1);
+                        updatePreview();
+                    }
+                }
+            });
+
+            // Filter Inputs
+            els.togglePrefix.addEventListener('change', (e) => {
+                state.settings.prefixEnabled = e.target.checked;
+                els.prefixControls.classList.toggle('hidden', !e.target.checked);
+                updatePreview();
+            });
+            els.inputPrefix.addEventListener('input', (e) => {
+                state.settings.prefixValue = e.target.value;
+                updatePreview();
+            });
+
+            els.toggleDate.addEventListener('change', (e) => {
+                state.settings.dateEnabled = e.target.checked;
+                els.dateControls.classList.toggle('hidden', !e.target.checked);
+                updatePreview();
+            });
+            els.selectDateSource.addEventListener('change', (e) => {
+                state.settings.dateSource = e.target.value;
+                els.customDateWrapper.classList.toggle('hidden', e.target.value !== 'custom');
+                updatePreview();
+            });
+            els.inputCustomDate.addEventListener('change', (e) => {
+                state.settings.customDate = e.target.value;
+                updatePreview();
+            });
+            els.selectDateFormat.addEventListener('change', (e) => {
+                state.settings.dateFormat = e.target.value;
+                updatePreview();
+            });
+
+            els.toggleOriginal.addEventListener('change', (e) => {
+                state.settings.originalEnabled = e.target.checked;
+                els.originalControls.classList.toggle('hidden', !e.target.checked);
+                updatePreview();
+            });
+            els.inputFind.addEventListener('input', (e) => {
+                state.settings.findText = e.target.value;
+                updatePreview();
+            });
+            els.inputReplace.addEventListener('input', (e) => {
+                state.settings.replaceText = e.target.value;
+                updatePreview();
+            });
+
+            els.toggleCounter.addEventListener('change', (e) => {
+                state.settings.counterEnabled = e.target.checked;
+                els.counterControls.classList.toggle('hidden', !e.target.checked);
+                updatePreview();
+            });
+            els.inputCounterStart.addEventListener('input', (e) => {
+                state.settings.counterStart = e.target.value;
+                updatePreview();
+            });
+            els.selectCounterPadding.addEventListener('change', (e) => {
+                state.settings.counterPadding = e.target.value;
+                updatePreview();
+            });
+
+            els.toggleSuffix.addEventListener('change', (e) => {
+                state.settings.suffixEnabled = e.target.checked;
+                els.suffixControls.classList.toggle('hidden', !e.target.checked);
+                updatePreview();
+            });
+            els.inputSuffix.addEventListener('input', (e) => {
+                state.settings.suffixValue = e.target.value;
+                updatePreview();
+            });
+
+            els.selectSeparator.addEventListener('change', (e) => {
+                state.settings.separator = e.target.value;
+                updatePreview();
+            });
+            els.selectCase.addEventListener('change', (e) => {
+                state.settings.caseFormat = e.target.value;
+                updatePreview();
+            });
+            els.selectSort.addEventListener('change', (e) => {
+                state.settings.sortBy = e.target.value;
+                updatePreview();
+            });
+        }
+
+        // Initialize App
+        syncControlsFromState();
+        bindEvents();
+        updatePreview();
+    </script>
+</body>
+</html>
